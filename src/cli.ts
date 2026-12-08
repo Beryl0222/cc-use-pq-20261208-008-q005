@@ -1,4 +1,5 @@
 import { listReceipts, outcomeFor } from './view/receipts.js';
+import { listQuarantine, quarantineEvidence } from './view/quarantine.js';
 import { inspectParts, multipartError, readManifest, sourceParts } from './protocol/manifest.js';
 import { readAreas, reviewAreas } from './view/areas.js';
 import { handoff, readDesk } from './view/handoff.js';
@@ -27,6 +28,7 @@ const commands = {
   verify: ['file','proof','chunk'],
   diagnose: ['file','chunks','layout'],
   receipts: ['file','after','limit','district','outcome','chunk'],
+  quarantine: ['file','batch','frame','chunk'],
 } as const;
 
 type Command = keyof typeof commands;
@@ -82,6 +84,7 @@ async function inspect(path: string, options: Options, chunk: number) {
   const report = await scanFile(path,{chunk, resume, salvage});
   if (options.has('save')) await writeJson(options.get('save'),report.cursor);
   return { cursor: report.cursor, failure: report.failure, received: report.consumed, newlySeen: report.newReceipts,
+    quarantined: report.ledger.quarantined.length, conflicts: report.ledger.conflicts.length,
     summaries: report.ledger.current().map(edition => summarize(edition)) };
 }
 
@@ -123,6 +126,13 @@ async function execute(command: Command, options: Options): Promise<unknown> {
   }
   const parsed = await scanFile(file,{chunk,salvage:false});
   const ledger = parsed.ledger;
+  if (command === 'quarantine') {
+    if (options.has('batch')) {
+      demand(options.has('frame'),'args',0,'查看留证帧需要同时指定 --frame');
+      return quarantineEvidence(file,ledger,options.id('batch'),options.index('frame',0));
+    }
+    return listQuarantine(ledger);
+  }
   if (command === 'receipts') return listReceipts(ledger,{
     after:options.has('after') ? options.index('after',0) : 0,
     limit:options.has('limit') ? options.index('limit',1) : 25,

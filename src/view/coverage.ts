@@ -68,7 +68,25 @@ function cover(items: SampleEvidence[], from?: number, to?: number): Span[] {
   return spans;
 }
 
-export function summarize(edition: Edition, request?: { sector: string; from: number; to: number }) {
+export interface CoverageSummary {
+  district: string;
+  batch: string;
+  observed: string;
+  digest: string;
+  byteRange: { from: number; to: number };
+  sectors: Sector[];
+}
+
+export interface VersionedCoverageSummary extends CoverageSummary {
+  version: 2;
+  requires: string[];
+  evidenceDigest: string | undefined;
+  supplementaryFrames: number;
+  supplementaryEvidence: { byteRange: { from: number; to: number }; evidenceDigest: string; frames: number }[];
+  extras: number;
+}
+
+export function summarize(edition: Edition, request?: { sector: string; from: number; to: number }): CoverageSummary | VersionedCoverageSummary {
   const groups = new Map<string, SampleEvidence[]>();
   if (request) groups.set(request.sector, []);
   for (const item of edition.samples) {
@@ -85,8 +103,23 @@ export function summarize(edition: Edition, request?: { sector: string; from: nu
     for (const span of spans) lengths[span.state] += span.to - span.from;
     sectors.push({ sector: name, spans, lengths });
   }
-  return { district: edition.begin.district, batch: edition.begin.batch, observed: edition.begin.observed,
-    digest: edition.digest, byteRange: edition.byteRange, sectors };
+  const v2 = edition.begin.version === 2;
+  const base = {
+    district: edition.begin.district, batch: edition.begin.batch, observed: edition.begin.observed,
+    digest: edition.digest, byteRange: edition.byteRange, sectors,
+  };
+  if (!v2) return base;
+  return {
+    ...base,
+    version: 2 as const,
+    requires: edition.begin.requires ?? [],
+    evidenceDigest: edition.evidenceDigest,
+    supplementaryFrames: (edition.supplements ?? []).reduce((sum, item) => sum + item.frames.length, 0),
+    supplementaryEvidence: (edition.supplements ?? []).map(item => ({
+      byteRange: item.byteRange, evidenceDigest: item.evidenceDigest, frames: item.frames.length,
+    })),
+    extras: edition.samples.reduce((sum, item) => sum + (item.sample.extras ? Object.keys(item.sample.extras).length : 0), 0),
+  };
 }
 
 export function explain(edition: Edition, strip: string): SampleEvidence | null {

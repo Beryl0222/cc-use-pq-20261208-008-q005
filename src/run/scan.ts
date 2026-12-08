@@ -1,5 +1,5 @@
 import { FrameReader, WireError } from '../wire/frames.js';
-import { parseEvent, ProtocolError } from '../protocol/events.js';
+import { ProtocolError } from '../protocol/events.js';
 import { Ledger } from '../state/ledger.js';
 
 export interface Fault {
@@ -27,7 +27,7 @@ export interface Scan {
 export function createScan() {
   const reader = new FrameReader();
   const ledger = new Ledger();
-  const consume = (chunk: Uint8Array) => reader.push(chunk, frame => ledger.apply(parseEvent(frame)));
+  const consume = (chunk: Uint8Array) => reader.push(chunk, frame => ledger.ingest(frame));
   const finish = () => { reader.finish(); ledger.finish(reader.position); };
   return { reader, ledger, consume, finish };
 }

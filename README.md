@@ -33,6 +33,20 @@ npm start -- verify --file /tmp/observation.ice --proof /tmp/observation.proof
 
 覆盖状态有缺测（empty）、未知（unknown）、无浮冰（clear）、有浮冰（drift）和证据冲突（disputed）。未知表明有条带但观测无法判断；缺测表明该范围没有可用条带。重叠的有浮冰和无浮冰条带会标出冲突区域。交接单按区间分派复核或补测，引用固定大小的证据表并注明哪些引用因上限未列。
 
+## 版本、能力与批次隔离
+
+旧站点的 `begin` 不带版本字段，按 v1 严格解析：样本只允许九个核心字段，任何多余字段都会退回。v2 批次在 `begin` 声明 `"version":2` 和 `requires`（影响判读的必要能力编号清单，可空）。v2 的 `sample` 可以追加任意编号合法的附带字段，解析后收进 `extras` 留证；这些字段不参与覆盖、状态或冲突判读，也不会让交接员把不理解的数据当作已判读。v1 与 v2 的判读摘要算法一致，因此旧批次的摘要、收据、帧坐标和既有证明在升级后逐字节不变。
+
+工具内置的能力清单之外的 `requires` 条目属于不支持的必要能力：该批次从 `begin` 到收尾被**整批隔离**，只做帧级留证（不解释样本语义，连无法识别的新字段也原样保留），开出 `quarantined` 收据后继续处理其后的兼容批次。隔离记录可通过 `quarantine` 命令按帧坐标回读并复核 CRC。线路层损坏和收尾批次不符仍然是致命错误，不会被隔离机制吞掉。
+
+同一批次被两种版本重发时，按三层区分：
+
+- 判读内容（批次身份、条带、范围、状态、说明）与证据都相同 → `replay`；
+- 判读内容等价，只多了可保留的附带证据 → `supplemented`，新帧挂到已接受版本的 `supplements`，已接受原文保持原位；
+- 新版改动了真实判读范围 → `conflicted`，整批留证但**不覆盖**已接受版本，流继续向后处理。v1 的旧身份冲突仍按致命的 `identity-conflict` 处理。
+
+`receipts` 的 `--outcome` 支持 `published`、`replay`、`cancelled`、`supplemented`、`conflicted`、`quarantined`。`locate` 的出处结果额外列出 `supplements`、`quarantined` 和 `conflicts` 帧。
+
 ## 复核和恢复
 
 `timeline` 按区域查询历史观测；`changes` 对比同一区域两个时刻的范围变化；`coverage` 查询指定批次和扇区；`locate` 从源字节反查；`areas` 用责任区域登记表统计不可判读的长度。`diagnose` 可在多种读入宽度下复算收据、覆盖、出处及错误位置，输出分项摘要。
@@ -42,3 +56,5 @@ npm start -- verify --file /tmp/observation.ice --proof /tmp/observation.proof
 `parts` 读取同目录下的分片清单。清单结构为 `{"version":1,"name":"incoming","parts":[{"name":"piece1","bytes":12,"hash":"小写 SHA-256"}]}`。索引内的范围用拼接后的逻辑字节坐标，返回命中的文件及文件内坐标。分片内容无法核实时整份清单退回。
 
 `receipts` 按源收尾顺序查收据。`--after` 指定上一条已检查的序号，`--limit` 限制当前页数量，也可按 `--district` 或 `--outcome` 筛选。将返回的 `next` 作为下一页参数，空值表示已到结尾。
+
+`quarantine` 不带筛选时列出全部隔离批次（`quarantined`）和真实冲突批次（`conflicts`）及其留证帧；带 `--batch` 和 `--frame` 时按记录的帧坐标回读该帧原始载荷，重新核对 CRC32C 与 SHA-256。

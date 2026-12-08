@@ -46,5 +46,12 @@ export function sourceRange(ledger: Ledger, range: Bytes) {
     receipts: ledger.receipts.filter(item => startsBefore(item.byteRange)),
     samples: ledger.editions.flatMap(edition => edition.samples.filter(item => startsBefore(item.frame))
       .map(row => ({ batch: edition.begin.batch, strip: row.sample.strip, frame: row.frame, payload: row.payload }))),
+    supplements: ledger.editions.flatMap(edition => (edition.supplements ?? []).flatMap(supplement =>
+      supplement.frames.filter(item => startsBefore(item.frame))
+        .map(item => ({ batch: edition.begin.batch, kind: item.kind, frame: item.frame, payload: item.payload })))),
+    quarantined: ledger.quarantined.flatMap(entry => entry.frames.filter(item => startsBefore(item.frame))
+      .map(item => ({ batch: entry.batch, kind: item.kind, frame: item.frame, payload: item.payload }))),
+    conflicts: ledger.conflicts.flatMap(entry => entry.frames.filter(item => startsBefore(item.frame))
+      .map(item => ({ batch: entry.batch, kind: item.kind, frame: item.frame, payload: item.payload }))),
   };
 }

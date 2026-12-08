@@ -1,4 +1,4 @@
-import { demand, integer, object, parseEvent, type Event } from '../protocol/events.js';
+import { demand, integer, object, type Event } from '../protocol/events.js';
 import { Ledger } from '../state/ledger.js';
 import { FrameReader, frameBytes } from '../wire/frames.js';
 
@@ -16,7 +16,7 @@ export function encodeEvents(value: unknown): Buffer {
     const block = bytesFor(object(raw, size, 'event'));
     size += block.length;
     demand(size <= 20 * 1024 * 1024, 'events', size, '编码输出超过容量限制');
-    reader.push(block, frame => ledger.apply(parseEvent(frame)));
+    reader.push(block, frame => ledger.ingest(frame));
     blocks.push(block);
   }
   reader.finish();
